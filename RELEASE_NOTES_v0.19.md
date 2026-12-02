@@ -10,6 +10,7 @@ The source no longer contains any owner-specific data, so it can be published. E
 - The location map opens on a world view instead of a fixed campus.
 - `deploy/proxmox/compose.yaml` now requires `PUBLIC_URL` in `.env` instead of defaulting to a specific domain.
 - Docs use `classcheck.example.com` and placeholder container IDs.
+- Unexpected faults in the scheduler, browser worker and general-log copy worker are now written to the container log with a traceback. Previously they were swallowed, even though the dashboard said to "check container logs". The browser worker logs at most once per 5 minutes, and the others once per incident, so a persistent fault can't flood the size-capped log. Webhook delivery failures are still tracked in the dashboard, not the log.
 
 ## Upgrading an existing server
 

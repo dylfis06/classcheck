@@ -1,6 +1,7 @@
 """Admin-owned webhook configuration and durable copies to the general log."""
 import hashlib
 import json
+import logging
 import os
 import sqlite3
 import threading
@@ -11,6 +12,8 @@ from urllib.error import HTTPError
 from urllib.parse import urlsplit
 
 from .core import send_notification,edit_notification,validate_webhook
+
+LOG = logging.getLogger('classcheck.webhooks')
 
 
 def hook_key(url):
@@ -138,9 +141,13 @@ class Webhooks:
         with self.db() as db:db.execute("UPDATE copies SET status='pending',attempts=0,retry_at=? WHERE status='failed'",(time.time(),))
 
     def run(self):
+        failing=False
         while not self.stopped.is_set():
-            try:self.flush()
-            except Exception:pass  # Delivery failure counts stay visible in Admin tools.
+            # Per-copy delivery failures are handled in flush(); this catches worker faults, logged once per incident.
+            try:self.flush();failing=False
+            except Exception:
+                if not failing:LOG.exception('General-log copy worker error.')
+                failing=True
             self.stopped.wait(5)
 
     def stop(self):

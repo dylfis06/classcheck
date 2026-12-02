@@ -805,6 +805,7 @@ class BrowserService:
 
     def run(self):
         retry_after = 0
+        error_logged_at = float('-inf')
         while not self.stopped.is_set():
             if not self.driver and time.monotonic() >= retry_after:
                 candidate = self.factory(self.profile)
@@ -902,6 +903,10 @@ class BrowserService:
                 if future and not future.done():
                     future.set_exception(exc)
             except Exception:
+                # At most one traceback per 5 minutes so a persistent fault cannot flood the capped log.
+                if time.monotonic() - error_logged_at >= 300:
+                    LOG.exception("Browser worker error; restarting the browser.")
+                    error_logged_at = time.monotonic()
                 if future and not future.done():
                     future.set_exception(BrowserError("Browser action failed. Retry after the browser restarts."))
                 if self.driver:

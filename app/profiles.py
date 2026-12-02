@@ -1,5 +1,6 @@
 """Independent stores, schedulers and browser profiles, routed by server identity."""
 import json
+import logging
 import os
 import re
 import threading
@@ -10,6 +11,8 @@ from pathlib import Path
 from .core import Store,Scheduler,validate_webhook,send_notification,edit_notification
 from .browser import BrowserService
 from .webhooks import Webhooks
+
+LOG = logging.getLogger('classcheck.profiles')
 
 
 class UserRuntime:
@@ -23,7 +26,7 @@ class UserRuntime:
         if hooks:
             self.scheduler.sender=lambda settings,message,token:hooks.send(settings,f'[{username}] {message}',token)
             self.scheduler.editor=lambda settings,message,token,ident:hooks.edit(settings,f'[{username}] {message}',token,ident)
-        self.lock=threading.Lock();self.started=False;self.background=background
+        self.lock=threading.Lock();self.started=False;self.background=background;self.username=username
         self.stopped=threading.Event();self.thread=None
         if not browser:
             self.browser.status={'state':'idle','message':'Open your browser view to start your private iClicker session.','manual_control':False}
@@ -54,6 +57,8 @@ class UserRuntime:
                 if settings['automatic_join'] and not settings['paused']:self.ensure_browser()
                 self.scheduler.tick();self.scheduler.error=None
             except Exception:
+                if self.scheduler.error is None:  # once per incident, not every 5 s tick
+                    LOG.exception('Scheduler error for profile %s', self.username or self.folder.name)
                 self.scheduler.error='Profile scheduler error; check container logs.'
             self.stopped.wait(5)
 
