@@ -1,3 +1,5 @@
+Right now only confirmed way this works is the Duo Mobile Authentication. Others will come later. Working on answering questions right now.
+
 # Class Check-in
 
 **v0.18 cookie and log fixes:** see [release notes](RELEASE_NOTES_v0.18.md). The private browser closes recognized cookie popups before actions and after page changes, including automatic sign-in recovery. Successful HTTP polling now logs at DEBUG; HTTP errors and application warnings remain visible.
