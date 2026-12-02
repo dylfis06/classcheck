@@ -1,0 +1,27 @@
+.env
+.env.*
+!.env.example
+data/
+__pycache__/
+*.pyc
+.venv/
+.preview-data/
+.pytest_cache/
+classcheck-pi-*.tar.gz
+classcheck-v*.tar.gz
+
+accounts.json
+accounts.tmp
+
+auth-sessions.sqlite3*
+notifications.json
+users/
+
+webhooks.json
+webhooks.tmp
+webhook-delivery.sqlite3*
+
+# Local review/test artifacts
+.review-deps/
+*.log
+*.tar.gz.sha256

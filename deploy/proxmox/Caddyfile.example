@@ -1,0 +1,10 @@
+# Merge into the existing Caddyfile on the tunnel LXC, do not replace other sites.
+# cloudflared must reach this listener on loopback, not port 80/443.
+http://classcheck.example.com:8089 {
+    bind 127.0.0.1
+    reverse_proxy CLASSCHECK_LXC_IP:8080 {
+        header_up Host classcheck.example.com
+        header_up X-Forwarded-Host classcheck.example.com
+        header_up X-Forwarded-Proto https
+    }
+}

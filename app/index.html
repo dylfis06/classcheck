@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Your private Raspberry Pi class scheduler and activity dashboard.">
+  <title>Class Check-in</title><script src="/theme.js"></script><link rel="stylesheet" href="/style.css"><script defer src="/map-picker.js"></script><script defer src="/app.js"></script>
+</head>
+<body>
+  <header class="topbar"><div class="header-identity"><span id="profile-name" class="profile-name" aria-label="Signed-in account"></span><a class="brand" href="/"><span class="mark" aria-hidden="true">✓</span>Class Check-in<span class="pi-tag">SELF-HOSTED</span></a></div><div class="connection"><span id="connection-dot" class="dot"></span><span id="connection">Connecting…</span></div><div class="header-actions"><a href="/#feedback" class="button secondary">Feedback</a><a id="admin-link" href="/admin" class="button secondary" hidden>Admin tools</a><button type="button" class="button secondary" data-theme-toggle>Dark mode</button><button type="button" class="button secondary" id="logout">Sign out</button></div></header>
+  <main>
+    <section class="intro"><div><p class="eyebrow">YOUR CLASSROOM COMPANION</p><h1>A little less to remember.</h1><p class="subheading">Your class schedule, reminders, and activity. All in one place.</p></div><button id="pause" class="button secondary" disabled>Loading…</button></section>
+    <p id="migration-status" class="notice" role="status" hidden>Migration staging mode: read-only. Scheduling, browser actions and notifications are disabled.</p>
+    <div id="error" class="error" role="alert" hidden></div><div id="notice" class="notice" role="status" hidden></div>
+    <section class="stats" aria-label="System status">
+      <div class="stat"><span class="label">SCHEDULES ENABLED</span><strong id="enabled-count">—</strong><span id="class-count" class="muted">Loading classes</span></div>
+      <div class="stat"><span class="label">NEXT REMINDER</span><strong id="next-name">—</strong><span id="next-time" class="muted">No upcoming run</span></div>
+      <div class="stat"><span class="label">ICLICKER CONNECTION</span><strong id="browser-state" class="amber">Starting…</strong><span id="browser-detail" class="muted">Persistent browser session</span></div>
+      <div class="stat"><span class="label">NOTIFICATIONS</span><strong id="notify-state">Discord</strong><span id="notify-detail" class="muted">Not configured</span></div>
+    </section>
+    <div class="integration-note"><span class="note-icon" aria-hidden="true">i</span><p><strong id="mode-title">Reminder mode.</strong> <span id="mode-description">Automatic joining is off. Connect the Pi browser, complete school MFA, then enable automatic joining.</span></p><a href="/browser" class="button secondary">Open sign-in browser</a></div>
+    <section class="class-section"><div class="section-heading"><div><h2>Your classes <span id="class-badge" class="count-badge">0</span></h2><p>Choose which schedules run, and fine-tune the details.</p></div><button id="add-class" class="button primary">＋ Add class</button></div><div id="classes" class="class-grid"></div></section>
+    <div class="lower-grid">
+      <section class="panel"><div class="panel-header"><div><h2>Activity</h2><p>Recent runs and notification delivery.</p></div><button id="retry-warnings" type="button" class="button secondary">Refresh warnings &amp; retry</button></div><div id="activity" class="activity"></div></section>
+      <section class="panel settings-panel"><div class="panel-header"><div><h2>Settings</h2><p>The details that keep things on time.</p></div></div>
+        <form id="settings-form"><label for="default-zone">Default timezone</label><input id="default-zone" name="timezone" value="America/New_York" required><p class="help">New classes use this timezone. Existing class timezones stay as saved.</p>
+          <p id="webhook-help" class="help">Notification destinations and delivery settings are managed by the administrator.</p>
+          <div class="setting-row"><div><label for="automatic-join">Automatically join classes</label><p class="help">Uses each class’s early-join settings. MFA remains manual.</p></div><input id="automatic-join" type="checkbox" class="switch" role="switch"></div>
+          <div class="settings-actions"><button class="button primary" type="submit">Save settings</button><button class="button secondary" id="test-notification" type="button">Send test</button></div>
+        </form><div class="system-info"><span>Your class dashboard</span><span id="last-tick">Waiting for scheduler</span><span id="auth-check-info">Sign-in check: startup and every hour</span><span>Persistent SQLite storage · Local dashboard</span></div>
+      </section>
+    </div>
+    <section id="feedback" class="panel feedback-panel"><div class="panel-header"><div><h2>Feedback</h2><p>Send a message to the administrator.</p></div></div><form id="feedback-form"><label for="feedback-message">Your feedback</label><textarea id="feedback-message" rows="8" maxlength="1500" required placeholder="Tell us what is working, report a problem, or suggest an improvement."></textarea><p class="help">Sent to the administrator and included in the general log. Do not include passwords. Up to 1,500 characters.</p><button class="button primary" type="submit">Send feedback</button><p id="feedback-result" role="status"></p></form></section>
+    <footer><span><span class="dot"></span> Running on your terms.</span><span>Class Check-in · v0.16</span></footer>
+  </main>
+  <dialog id="class-dialog"><form id="class-form"><div class="dialog-heading"><h2 id="dialog-title">Add a class</h2><button type="button" id="close-dialog" class="icon-button" aria-label="Close dialog">×</button></div>
+    <input name="id" type="hidden"><label for="class-name">Class name</label><input id="class-name" name="name" maxlength="100" placeholder="Course name" required>
+    <fieldset><legend>Meeting days</legend><div class="day-picker" id="day-picker"></div></fieldset>
+    <div class="form-grid"><div><label for="class-time">Starts at</label><input id="class-time" name="time" type="time" required></div><div><label for="end-time">Ends at</label><input id="end-time" name="end_time" type="time" required></div></div>
+    <div class="setting-row"><label for="randomize-join">Randomize early joining</label><input id="randomize-join" name="randomize_join" class="switch" role="switch" type="checkbox"></div>
+    <div class="form-grid"><div><label for="early-min">Minimum minutes early</label><input id="early-min" name="join_early_min" type="number" min="1" max="30" required></div><div><label for="early-max">Maximum minutes early</label><input id="early-max" name="join_early_max" type="number" min="1" max="30" required></div></div><p class="help">Default: try once at a random time 1–3 minutes early, again at class start, then 5 minutes after start. Later retries run quietly each minute until the retry deadline. A confirmed join still sends a notification.</p>
+    <label for="class-zone">Timezone</label><input id="class-zone" name="timezone" required>
+    <div class="form-grid"><div><label for="start-date">Start date (optional)</label><input id="start-date" name="start_date" type="date"></div><div><label for="end-date">End date (optional)</label><input id="end-date" name="end_date" type="date"></div></div><p class="help">Leave both blank to repeat weekly without a semester limit. Add either date to limit when the schedule runs.</p>
+    <div class="form-grid"><div><label for="lead">Remind before (minutes)</label><input id="lead" name="lead_minutes" type="number" min="0" max="120" required></div><div><label for="grace">Late run window (minutes)</label><input id="grace" name="grace_minutes" type="number" min="1" max="60" required></div></div>
+    <div class="setting-row"><label for="retry-until-end">Keep retrying until class ends</label><input id="retry-until-end" name="retry_until_end" class="switch" role="switch" type="checkbox"></div><p class="help">Enabled by default. Otherwise the late run window limits retries. Every retry is recorded. Only the first three checks can send failure alerts; later checks stay quiet. Confirmed joins still notify you.</p>
+    <label for="skip-dates">Skip dates</label><textarea id="skip-dates" name="skip_dates" rows="2" placeholder="2026-11-26, 2026-11-27"></textarea><p class="help">Comma-separated YYYY-MM-DD dates, such as holidays.</p>
+    <label for="class-url">iClicker link</label><input id="class-url" name="url" type="url" required>
+    <label for="iclicker-name">Exact name in iClicker</label><input id="iclicker-name" name="iclicker_name" maxlength="100" required>
+    <label for="course-url">Course overview URL</label><input id="course-url" name="course_url" type="url" placeholder="https://student.iclicker.com/#/course/COURSE-ID/overview"><p class="help">Optional when the exact course name uniquely matches a course on Courses. The app selects that course and saves its verified overview URL.</p>
+    <details id="location-details" class="location-details"><summary>Class location · map pin &amp; browser override</summary>
+      <div class="setting-row"><label for="location-enabled">Override browser location for this class</label><input id="location-enabled" class="switch" role="switch" type="checkbox"></div>
+      <label for="place-query">Find a building or address</label><div class="place-search-row"><input id="place-query" placeholder="Building name or street address" maxlength="200"><button id="search-place" class="button secondary" type="button">Search</button></div>
+      <div id="place-results" class="place-results" aria-live="polite"></div>
+      <div id="location-map" class="location-map" tabindex="0" role="application" aria-label="Location map. Drag to pan, click to place a pin, or use arrow keys to pan and Enter to pin the center."><div class="map-tiles"></div><span class="map-pin" hidden aria-hidden="true">●</span><div class="map-zoom"><button type="button" id="map-zoom-in" aria-label="Zoom in">+</button><button type="button" id="map-zoom-out" aria-label="Zoom out">−</button></div><a class="map-credit" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap contributors</a></div>
+      <p class="help" id="map-hint">Click to place a pin. Map tiles load from OpenStreetMap; searches are sent to Photon. Coordinates also work without map access.</p>
+      <label for="location-label">Building / location label</label><input id="location-label" maxlength="200" placeholder="Selected building">
+      <div class="form-grid"><div><label for="location-lat">Latitude</label><input id="location-lat" type="number" step="any" min="-90" max="90"></div><div><label for="location-lon">Longitude</label><input id="location-lon" type="number" step="any" min="-180" max="180"></div></div>
+      <label for="location-accuracy">Reported accuracy (meters)</label><input id="location-accuracy" type="number" min="1" max="1000" step="any" value="20"><p class="help">Changes Chromium’s reported geolocation during this class’s join attempts. It does not change your IP address or guarantee acceptance by iClicker.</p>
+    </details>
+    <div class="setting-row"><label for="class-enabled">Enable schedule</label><input id="class-enabled" name="enabled" class="switch" role="switch" type="checkbox"></div>
+    <p id="form-error" class="form-error" role="alert" hidden></p><div class="dialog-actions"><button id="delete-class" class="button danger" type="button">Delete class</button><button class="button primary" type="submit">Save class</button></div>
+  </form></dialog>
+  <template id="class-template"><article class="class-card"><div class="card-top"><span class="course-icon" aria-hidden="true">↗</span><span class="course-state"></span><input class="switch course-toggle" role="switch" type="checkbox"></div><h3></h3><p class="schedule"></p><p class="course-zone"></p><div class="card-divider"></div><dl><div><dt>Next reminder</dt><dd class="course-next"></dd></div><div><dt>Reminder lead</dt><dd class="course-lead"></dd></div><div><dt>First join attempt</dt><dd class="course-join-window"></dd></div><div><dt>Location override</dt><dd class="course-location"></dd></div></dl><div class="card-actions"><button class="button secondary edit-class">Edit schedule</button><button class="button secondary test-class">Run full join test</button><a class="open-class" target="_blank" rel="noopener noreferrer">Open iClicker ↗</a></div></article></template>
+</body></html>

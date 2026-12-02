@@ -1,0 +1,9 @@
+# Merge this rule BEFORE the existing catch-all; preserve other routes/credentials.
+# If cloudflared and Caddy are system services on the tunnel LXC:
+ingress:
+  - hostname: classcheck.example.com
+    service: http://127.0.0.1:8089
+    originRequest:
+      httpHostHeader: classcheck.example.com
+  # ...keep all existing ingress rules here...
+  - service: http_status:404
