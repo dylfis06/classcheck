@@ -40,6 +40,9 @@ CONTROL_SCRIPT = """
   const leaves=[...document.querySelectorAll('button,a,[role=button]')].filter(e=>visible(e) && enabled(e) &&
     /^(leave|leave class|leave session|exit session)$/i.test(label(e)));
 """
+# Actions the dashboard may request. class_changed is internal (request_recheck) and never accepted from users.
+USER_ACTIONS = frozenset({'take_control', 'release', 'login', 'courses', 'run_test', 'manual_join', 'check_location',
+                          'retry_warnings', 'click', 'text', 'key', 'select_all', 'scroll'})
 KEYS = {"Enter": "\ue007", "Tab": "\ue004", "Backspace": "\ue003", "Escape": "\ue00c",
         "ArrowLeft": "\ue012", "ArrowUp": "\ue013", "ArrowRight": "\ue014", "ArrowDown": "\ue015", "Delete": "\ue017"}
 
@@ -637,16 +640,20 @@ class BrowserService:
             return self.image, self.status.get('width',1100), self.status.get('height',711)
 
     def submit(self, data):
+        if data.get('action') not in USER_ACTIONS:
+            raise ValueError("Unknown browser action.")
         future = Future()
         try:
             self.commands.put_nowait((data, future))
         except queue.Full:
             raise BrowserError("Browser busy. Wait a moment and try again.") from None
         try:
-            return future.result(timeout=120 if data.get('action') in ('run_test','manual_join') else 60 if data.get('action') in ('release','retry_warnings') else 25)
+            # Cloudflare drops proxied requests after 100 s, so answer well before that.
+            return future.result(timeout=90 if data['action'] in ('run_test','manual_join') else 60 if data['action'] in ('release','retry_warnings') else 25)
         except FutureTimeout:
-            future.cancel()  # Do not type stale credentials from an abandoned queued request.
-            raise
+            if future.cancel():  # Never started: drop it so stale input (e.g. typed credentials) is not replayed later.
+                raise
+            return {'ok': True, 'message': 'Still working. The result will appear in Activity and the browser view.'}
 
     def request_recheck(self, class_id):
         try:
@@ -881,8 +888,9 @@ class BrowserService:
                     else:
                         if action=='click':
                             self.apply_current_location()
-                        self.interactive_until = time.monotonic() + 900
                         feedback = self.driver.input(data) or {}
+                        # Only a successful input takes manual control; a rejected one must not pause automation.
+                        self.interactive_until = time.monotonic() + 900
                     self.update()
                     future.set_result({"ok": True, **feedback})
                 if self.driver:

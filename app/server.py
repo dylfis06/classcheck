@@ -319,7 +319,7 @@ def make_handler(store, scheduler, password, browser=None, accounts=None, admin_
             except (ValueError, TypeError, OverflowError, BrowserError) as exc:
                 self.respond(400, {"error": str(exc)})
             except FutureTimeout:
-                self.respond(503, {"error": "Browser busy. The requested action may still complete; inspect the browser before repeating it."})
+                self.respond(503, {"error": "Browser busy, so the request was not started. Try again in a moment."})
             except Exception:
                 LOG.exception("Request failed")
                 self.respond(500, {"error": "Unable to save. Check the container logs."})
