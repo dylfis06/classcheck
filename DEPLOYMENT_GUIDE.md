@@ -208,6 +208,8 @@ PHOTON_URL=https://photon.komoot.io/api/
 | `DASHBOARD_PORT` | Optional | Published host port, default `8080`. Internal container port remains `8080`. |
 | `DISCORD_WEBHOOK_URL` | Optional | Enter privately for Discord delivery. The complete webhook URL is a secret. No bot process or Discord client runs on the Pi. |
 | `PUBLIC_URL` | Optional on Pi, set on Proxmox | External origin, e.g. https://classcheck.example.com. Fixed CSRF origin and Secure cookies; no arbitrary forwarded-header trust. |
+| `TRUSTED_PROXIES` | Optional; set behind Cloudflare | Comma-separated proxy IPs/CIDR ranges allowed to report the visitor's address in `CF-Connecting-IP`, so sign-in limits apply per visitor. Ignored from any other address. |
+| `ICLICKER_SCHOOL` | Optional | Exact school name in iClicker's institution list, for automatic campus sign-in. Empty means choose the school manually. |
 | `MIGRATION_MODE` | Optional | 1 = staging with no workers or actions except login/logout. Default 0 preserves normal Pi operation. |
 | `PHOTON_URL` | Optional | HTTPS Photon-compatible address-search endpoint; public default shown above. No API key is required for that default. |
 
@@ -263,6 +265,8 @@ services:
       ADMIN_DISCORD_WEBHOOK_URL: ${ADMIN_DISCORD_WEBHOOK_URL:-}
       DISCORD_WEBHOOK_URL: ${DISCORD_WEBHOOK_URL:-}
       PHOTON_URL: ${PHOTON_URL:-https://photon.komoot.io/api/}
+      ICLICKER_SCHOOL: ${ICLICKER_SCHOOL:-}
+      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}
     volumes:
       - classcheck_data:/data
     read_only: true

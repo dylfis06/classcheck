@@ -13,6 +13,7 @@ services:
       DISCORD_WEBHOOK_URL: ${DISCORD_WEBHOOK_URL:-}
       PHOTON_URL: ${PHOTON_URL:-https://photon.komoot.io/api/}
       ICLICKER_SCHOOL: ${ICLICKER_SCHOOL:-}
+      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}
     volumes:
       - classcheck_data:/data
     read_only: true

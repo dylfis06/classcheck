@@ -93,6 +93,8 @@ Set privately in `.env`:
 DASHBOARD_BIND=CLASSCHECK_LXC_IP
 DASHBOARD_PORT=8080
 PUBLIC_URL=https://classcheck.example.com
+TRUSTED_PROXIES=TUNNEL_LXC_IP
+ICLICKER_SCHOOL=Your school exactly as listed in iClicker
 MIGRATION_MODE=1
 ```
 

@@ -15,13 +15,13 @@ from .browser import BrowserService, BrowserError
 from .maps import PlaceSearch
 from .accounts import Accounts
 from .profiles import Profiles
-from .deployment import public_origin, DataLock
+from .deployment import public_origin, DataLock, client_key, trusted_proxies
 
 STATIC = Path(__file__).parent
 LOG = logging.getLogger("classcheck")
 
 
-def make_handler(store, scheduler, password, browser=None, accounts=None, admin_webhook="", recovery_sender=send_notification, profiles=None, public_url="", maintenance=False):
+def make_handler(store, scheduler, password, browser=None, accounts=None, admin_webhook="", recovery_sender=send_notification, profiles=None, public_url="", maintenance=False, trusted_proxies=()):
     configured_origin = public_origin(public_url)
     accounts = accounts or Accounts(Path(store.path).parent / "accounts.json", password)
     profiles = profiles or Profiles(Path(store.path).parent,accounts,store,scheduler,browser,requests_webhook=admin_webhook,sender=recovery_sender)
@@ -30,6 +30,9 @@ def make_handler(store, scheduler, password, browser=None, accounts=None, admin_
         def setup(self):
             super().setup()
             self.connection.settimeout(15)
+
+        def client_ip(self):
+            return client_key(self.client_address[0], self.headers.get('CF-Connecting-IP', ''), trusted_proxies)
 
         def log_message(self, fmt, *args):
             # Do not log paths or headers, which may contain sensitive input.
@@ -159,7 +162,7 @@ def make_handler(store, scheduler, password, browser=None, accounts=None, admin_
                 if not isinstance(raw, dict):
                     raise ValueError("Expected a JSON object.")
                 if self.path == '/api/login':
-                    if not accounts.allow(('login',self.client_address[0]),10,900):
+                    if not accounts.allow(('login',self.client_ip()),10,900) or not accounts.allow(('login-global',),100,900):
                         return self.respond(429,{'error':'Too many sign-in attempts. Try again in 15 minutes.'})
                     remember=raw.get('remember',False)
                     if not isinstance(remember,bool):raise ValueError('Invalid remember-login preference.')
@@ -259,7 +262,7 @@ def make_handler(store, scheduler, password, browser=None, accounts=None, admin_
                         raise ValueError('Choose username or password recovery.')
                     if not profiles.hooks.request_url():
                         return self.respond(503,{'error':'Ask the administrator to configure User requests & feedback or General logs in Admin tools → General settings.'})
-                    if not accounts.allow(('recovery',self.client_address[0]),3,3600) or not accounts.allow(('recovery-global',),30,3600):
+                    if not accounts.allow(('recovery',self.client_ip()),3,3600) or not accounts.allow(('recovery-global',),30,3600):
                         return self.respond(429,{'error':'Recovery request limit reached. Try again in an hour.'})
                     try:
                         profiles.hooks.request(f'Dashboard recovery request: {name.strip()} is requesting help with their {kind}. Verify their identity privately before changing account access.')
@@ -332,6 +335,7 @@ def main():
 def run_server():
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     origin = public_origin(os.environ.get("PUBLIC_URL", ""))
+    proxies = trusted_proxies(os.environ.get("TRUSTED_PROXIES", ""))
     staging = os.environ.get("MIGRATION_MODE", "0")
     if staging not in ("0", "1"):
         raise SystemExit("MIGRATION_MODE must be 0 or 1.")
@@ -357,7 +361,7 @@ def run_server():
     profiles.initialize()
     if not maintenance: profiles.for_user(next(u for u in accounts.list_users() if u['username']=='admin')).ensure_browser()
 
-    server = ThreadingHTTPServer((os.environ.get("HOST", "0.0.0.0"), int(os.environ.get("PORT", "8080"))), make_handler(store, scheduler, password, browser, accounts, admin_webhook, profiles=profiles, public_url=origin, maintenance=maintenance))
+    server = ThreadingHTTPServer((os.environ.get("HOST", "0.0.0.0"), int(os.environ.get("PORT", "8080"))), make_handler(store, scheduler, password, browser, accounts, admin_webhook, profiles=profiles, public_url=origin, maintenance=maintenance, trusted_proxies=proxies))
     server.daemon_threads = True
 
     def shutdown(*_):

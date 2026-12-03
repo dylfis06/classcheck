@@ -1,7 +1,12 @@
 """Deployment boundaries: fixed public origin and a single writer per data folder."""
+import ipaddress
+import logging
 import os
 from pathlib import Path
 from urllib.parse import urlsplit
+
+LOG = logging.getLogger('classcheck.deployment')
+_ignored_reporters = set()
 
 
 def public_origin(value):
@@ -15,6 +20,33 @@ def public_origin(value):
     # Validate the port, too; malformed values must fail before starting workers.
     parsed.port
     return f'{parsed.scheme}://{parsed.netloc}'.rstrip('/')
+
+
+def trusted_proxies(value):
+    """Proxies (IPs or CIDR ranges) allowed to report the visitor's address in CF-Connecting-IP."""
+    try:
+        return tuple(ipaddress.ip_network(item.strip(), strict=False) for item in value.split(',') if item.strip())
+    except ValueError:
+        raise ValueError('TRUSTED_PROXIES must be comma-separated IP addresses or CIDR ranges.') from None
+
+
+def client_key(peer, forwarded, proxies):
+    """Rate-limit key: the visitor behind a trusted proxy, otherwise the connecting socket."""
+    address = ipaddress.ip_address(peer)
+    if forwarded:
+        if any(address in network for network in proxies):
+            try:
+                address = ipaddress.ip_address(forwarded.strip())
+            except ValueError:
+                pass
+        elif peer not in _ignored_reporters:
+            _ignored_reporters.add(peer)
+            LOG.warning('Ignoring CF-Connecting-IP from %s. If that is your tunnel or reverse proxy, '
+                        'add it to TRUSTED_PROXIES so sign-in limits apply per visitor.', peer)
+    # One IPv6 visitor normally controls a whole /64; per-address limits would be trivial to rotate.
+    if address.version == 6:
+        return str(ipaddress.ip_network(f'{address}/64', strict=False))
+    return str(address)
 
 
 class DataLock:

@@ -13,7 +13,7 @@ from unittest.mock import Mock, patch
 
 from app.accounts import Accounts
 from app.core import Store, Scheduler
-from app.deployment import DataLock, public_origin
+from app.deployment import DataLock, client_key, public_origin, trusted_proxies
 from app.profiles import Profiles
 from app.server import make_handler
 from app.storage import check
@@ -25,14 +25,14 @@ class DeploymentTests(unittest.TestCase):
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name)
 
-    def start(self, maintenance=False, public_url='https://classcheck.example.com'):
-        accounts = Accounts(self.root/'accounts.json', 'test-dashboard-password')
+    def start(self, maintenance=False, public_url='https://classcheck.example.com', proxies=()):
+        self.accounts = accounts = Accounts(self.root/'accounts.json', 'test-dashboard-password')
         store = Store(self.root/'classcheck.sqlite3')
         scheduler = Scheduler(store)
         self.profiles = Profiles(self.root, accounts, store, scheduler)
         self.profiles.hooks.sender = Mock(return_value='123')
         handler = make_handler(store, scheduler, '', accounts=accounts, profiles=self.profiles,
-                               public_url=public_url, maintenance=maintenance)
+                               public_url=public_url, maintenance=maintenance, trusted_proxies=proxies)
         server = ThreadingHTTPServer(('127.0.0.1',0), handler)
         thread = threading.Thread(target=server.serve_forever,daemon=True); thread.start()
         def close():
@@ -40,8 +40,9 @@ class DeploymentTests(unittest.TestCase):
         self.addCleanup(close)
         self.url = f'http://127.0.0.1:{server.server_port}'
 
-    def request(self, path, payload=None, origin=None, forwarded=None, cookie=None):
+    def request(self, path, payload=None, origin=None, forwarded=None, cookie=None, client=None):
         headers = {}
+        if client: headers['CF-Connecting-IP'] = client
         if payload is not None: headers.update({'Content-Type':'application/json','X-App-Request':'1'})
         if origin: headers['Origin'] = origin
         if forwarded: headers['X-Forwarded-Proto'] = forwarded
@@ -81,6 +82,37 @@ class DeploymentTests(unittest.TestCase):
             with self.assertRaises(HTTPError) as error: self.request(path,{},cookie=cookie)
             self.assertEqual(error.exception.code,503)
         self.profiles.hooks.sender.assert_not_called()
+
+    def login_limit_keys(self, client):
+        with patch.object(self.accounts, 'allow', wraps=self.accounts.allow) as allow:
+            self.request('/api/login', {'username':'admin','password':'test-dashboard-password'},
+                         origin='https://classcheck.example.com', client=client).close()
+        return [call.args for call in allow.call_args_list]
+
+    def test_sign_in_limit_uses_visitor_address_from_trusted_proxy(self):
+        self.start(proxies=trusted_proxies('127.0.0.1'))
+        self.assertEqual(self.login_limit_keys('203.0.113.5'),
+                         [(('login','203.0.113.5'),10,900), (('login-global',),100,900)])
+
+    def test_sign_in_limit_ignores_visitor_header_from_untrusted_peer(self):
+        self.start()
+        with patch('app.deployment._ignored_reporters', set()), self.assertLogs('classcheck.deployment', 'WARNING'):
+            keys = self.login_limit_keys('203.0.113.5')
+        self.assertEqual(keys[0], (('login','127.0.0.1'),10,900))
+
+    def test_client_key(self):
+        proxies = trusted_proxies('192.0.2.0/28, 203.0.113.250')
+        self.assertEqual(client_key('203.0.113.250', '198.51.100.9', proxies), '198.51.100.9')
+        self.assertEqual(client_key('192.0.2.4', ' 198.51.100.9 ', proxies), '198.51.100.9')
+        self.assertEqual(client_key('192.0.2.4', 'not-an-ip', proxies), '192.0.2.4')
+        self.assertEqual(client_key('192.0.2.4', '', proxies), '192.0.2.4')
+        self.assertEqual(client_key('192.0.2.4', '2001:db8:1:2:aaaa::1', proxies), '2001:db8:1:2::/64')
+        self.assertEqual(client_key('2001:db8::5', '', ()), '2001:db8::/64')
+        with patch('app.deployment._ignored_reporters', set()), self.assertLogs('classcheck.deployment', 'WARNING'):
+            self.assertEqual(client_key('198.51.100.200', '198.51.100.9', proxies), '198.51.100.200')
+        self.assertEqual(trusted_proxies(''), ())
+        for value in ('192.0.2.300', 'proxy.local', '192.0.2.0/33'):
+            with self.assertRaises(ValueError): trusted_proxies(value)
 
     def test_public_origin_validation(self):
         self.assertEqual(public_origin('https://classcheck.example.com/'),'https://classcheck.example.com')
